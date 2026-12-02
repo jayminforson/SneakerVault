@@ -203,6 +203,7 @@ export function insertOrder(o: {
   deliveryAddress: string;
   notes: string;
   subtotal: number;
+  discountAmount: number;
   deliveryFee: number;
   tax: number;
   totalAmount: number;
@@ -210,6 +211,7 @@ export function insertOrder(o: {
   status: string;
   paymentReference?: string;
   paymentChannel?: string;
+  promoCode?: string;
   createdAt: string;
   date: string;
   /** Pre-serialised JSON for the `items jsonb` column. */
@@ -218,17 +220,17 @@ export function insertOrder(o: {
   return {
     text: `INSERT INTO orders (order_id, sneaker_id, sneaker_name, brand, color, size,
                                quantity, customer_name, customer_email, customer_phone,
-                               delivery_address, notes, subtotal, delivery_fee, tax,
+                               delivery_address, notes, subtotal, discount_amount, delivery_fee, tax,
                                total_amount, currency, status, payment_reference,
-                               payment_channel, created_at, date, items)
+                               payment_channel, promo_code, created_at, date, items)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-                   $15, $16, $17, $18, $19, $20, $21, $22, $23::jsonb)`,
+                   $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25::jsonb)`,
     params: [
       o.orderId, o.sneakerId, o.sneakerName, o.brand, o.color, o.size,
       o.quantity, o.customerName, o.customerEmail, o.customerPhone,
-      o.deliveryAddress, o.notes, o.subtotal, o.deliveryFee, o.tax,
+      o.deliveryAddress, o.notes, o.subtotal, o.discountAmount, o.deliveryFee, o.tax,
       o.totalAmount, o.currency, o.status, o.paymentReference ?? null,
-      o.paymentChannel ?? null, o.createdAt, o.date, o.items,
+      o.paymentChannel ?? null, o.promoCode ?? null, o.createdAt, o.date, o.items,
     ],
   };
 }
@@ -247,6 +249,7 @@ export function updateOrder(o: {
   deliveryAddress: string;
   notes: string;
   subtotal: number;
+  discountAmount: number;
   deliveryFee: number;
   tax: number;
   totalAmount: number;
@@ -254,6 +257,7 @@ export function updateOrder(o: {
   status: string;
   paymentReference?: string;
   paymentChannel?: string;
+  promoCode?: string;
   /** Pre-serialised JSON for the `items jsonb` column. */
   items: string;
 }): Query {
@@ -264,15 +268,28 @@ export function updateOrder(o: {
              customer_phone = $9, delivery_address = $10, notes = $11,
              subtotal = $12, delivery_fee = $13, tax = $14, total_amount = $15,
              currency = $16, status = $17, payment_reference = $18,
-             payment_channel = $19, items = $20::jsonb
-           WHERE order_id = $21`,
+             payment_channel = $19, items = $20::jsonb,
+             promo_code = $21, discount_amount = $22
+           WHERE order_id = $23`,
     params: [
       o.sneakerId, o.sneakerName, o.brand, o.color, o.size, o.quantity,
       o.customerName, o.customerEmail, o.customerPhone, o.deliveryAddress,
       o.notes, o.subtotal, o.deliveryFee, o.tax, o.totalAmount, o.currency,
       o.status, o.paymentReference ?? null, o.paymentChannel ?? null,
-      o.items, o.orderId,
+      o.items, o.promoCode ?? null, o.discountAmount ?? 0, o.orderId,
     ],
+  };
+}
+
+// Lookup for checkout promo validation. Case-insensitive so "blackfriday10"
+// works as well as the canonical form.
+export function selectPromoCode(code: string): Query {
+  return {
+    text: `SELECT code, percent_off, active, starts_at, expires_at
+             FROM promo_codes
+             WHERE upper(code) = upper($1)
+             LIMIT 1`,
+    params: [code],
   };
 }
 

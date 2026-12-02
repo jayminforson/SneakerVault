@@ -14,19 +14,28 @@ export interface HeroShoe {
   width: number;
   height: number;
   accent: string;
+  /** Extra turntable frames after `image` — same shoe, same canvas. */
+  angles?: string[];
+  /** Optional GLB: shown as a drag-to-spin 3D pair, `image` as its poster. */
+  model?: string;
 }
 
 const AUTO_ADVANCE_MS = 5500;
+const AUTO_ADVANCE_3D_MS = 9000;
 const SWIPE_THRESHOLD = 70;
 
 // Home page hero: a background-free sneaker floating over a soft tinted
 // backdrop, with liquid-glass controls.
 //
 //  - Move the pointer and the pair tilts in 3D toward it, its shadow sliding
-//    the other way.
+//    the other way — and it scrubs through the shoe's cut-out angles, turning
+//    on the spot like a little turntable.
 //  - Drag / swipe sideways (or use the arrow keys) to change pairs; the shoe
 //    follows your finger and springs back if the swipe is short.
 //  - Scrolling away lifts and turns the pair slightly.
+//  - Pairs with a 3D model swap the photo turntable for a real 3D shoe you
+//    drag to spin all the way round; on those, the arrows, thumbnails and
+//    arrow keys change pairs, since dragging belongs to the model.
 //
 // All per-frame motion is written straight to the DOM from one rAF loop so
 // React only re-renders when the active pair changes.
@@ -41,7 +50,11 @@ export default function Hero({ shoes, headline, subline }: { shoes: HeroShoe[]; 
   const shadowRef = useRef<HTMLDivElement>(null);
 
   // Motion state, mutated outside React.
-  const motion = useRef({ tx: 0, ty: 0, cx: 0, cy: 0, drag: 0, dragStart: null as number | null, dragged: false, reduced: false });
+  const motion = useRef({ tx: 0, ty: 0, cx: 0, cy: 0, drag: 0, dragStart: null as number | null, dragged: false, reduced: false, angle: 0, angleTarget: 0, has3d: false });
+
+  // The active pair's stacked turntable frames (main image first), re-read
+  // whenever the pair changes so the rAF loop can cross-fade them.
+  const framesRef = useRef<NodeListOf<HTMLImageElement> | null>(null);
 
   const count = shoes.length;
   const go = useCallback((delta: 1 | -1) => {
@@ -50,18 +63,37 @@ export default function Hero({ shoes, headline, subline }: { shoes: HeroShoe[]; 
     setActive((i) => (i + delta + count) % count);
   }, [count]);
 
+  const pauseSlideshow = useCallback(() => setPaused(true), []);
+
+  // 3D pairs stay mounted once seen, and the next pair is mounted ahead of
+  // time so its model has finished downloading before it comes on stage.
+  const [mounted, setMounted] = useState<Set<number>>(() => new Set([0]));
+  const wantMounted = [active, (active + 1) % Math.max(1, shoes.length)];
+  if (wantMounted.some((i) => !mounted.has(i))) setMounted(new Set([...mounted, ...wantMounted]));
+
   const select = (i: number) => {
     if (i === active) return;
     setDirection(i > active ? 1 : -1);
     setActive(i);
   };
 
+  // Load the 3D viewer only when some pair actually has a model, and decode
+  // its compressed meshes with the copy served from /draco (no third party).
+  const anyModel = shoes.some((s) => s.model);
+  useEffect(() => {
+    if (!anyModel) return;
+    import("@google/model-viewer").then(({ ModelViewerElement }) => {
+      ModelViewerElement.dracoDecoderLocation = "/draco/";
+    });
+  }, [anyModel]);
+
   // Auto-advance, paused while the visitor is interacting.
   useEffect(() => {
     if (paused || count < 2) return;
-    const t = setTimeout(() => go(1), AUTO_ADVANCE_MS);
+    // 3D pairs linger so visitors can watch them turn.
+    const t = setTimeout(() => go(1), shoes[active]?.model ? AUTO_ADVANCE_3D_MS : AUTO_ADVANCE_MS);
     return () => clearTimeout(t);
-  }, [active, paused, count, go]);
+  }, [active, paused, count, go, shoes]);
 
   // The animation loop.
   useEffect(() => {
@@ -90,21 +122,56 @@ export default function Hero({ shoes, headline, subline }: { shoes: HeroShoe[]; 
       const tiltX = m.reduced ? 0 : m.cx;
       const tiltY = m.reduced ? 0 : m.cy;
 
+      // A 3D pair turns itself and casts its own shadow: only the scroll lift.
+      if (m.has3d) {
+        shoe.style.transform = `translate3d(0, ${-scroll * 120}px, 0) scale(${1 - scroll * 0.12})`;
+        shadow.style.opacity = "0";
+        return;
+      }
+
       shoe.style.transform =
         `translate3d(${m.drag + tiltX * 14}px, ${tiltY * 8 - scroll * 120}px, 0) ` +
         `rotate(${-6 + m.drag * 0.025 - scroll * 10}deg) ` +
         `rotateY(${tiltX * 14}deg) rotateX(${-tiltY * 10}deg) scale(${1 - scroll * 0.12})`;
       shadow.style.transform = `translate3d(${-tiltX * 18 + m.drag * 0.6}px, 0, 0) scale(${1 - Math.abs(tiltY) * 0.08 - scroll * 0.4}, 1)`;
       shadow.style.opacity = String(Math.max(0, 1 - scroll * 2.5 - Math.abs(m.drag) / 400));
+
+      // Turntable: ease toward the pointer's angle and show the nearest cut.
+      // The frames cross-fade over the swap itself, so the pair never rests
+      // as a double exposure — sweeping feels like turning a real object.
+      m.angle += (m.angleTarget - m.angle) * 0.12;
+      const frames = framesRef.current;
+      if (frames && frames.length > 1) {
+        const a = m.reduced ? 0 : Math.max(0, Math.min(frames.length - 1, m.angle));
+        const nearest = Math.round(a);
+        for (let i = 0; i < frames.length; i++) {
+          const want = i === nearest ? "1" : "0";
+          if (frames[i].style.opacity !== want) frames[i].style.opacity = want;
+        }
+      }
     };
     frame = requestAnimationFrame(tick);
     return () => { cancelAnimationFrame(frame); io.disconnect(); };
   }, []);
 
+  // New pair on stage: pick up its stacked frames and start it on its side
+  // profile — its angle then eases back out toward wherever the pointer is.
+  useEffect(() => {
+    motion.current.has3d = !!shoes[active]?.model;
+    motion.current.drag = 0;
+    motion.current.angle = 0;
+    framesRef.current = shoeRef.current?.querySelectorAll<HTMLImageElement>("[data-frame]") ?? null;
+  }, [active, shoes]);
+
+  if (count === 0) return null;
+  const shoe = shoes[active];
+  // Frames the turntable scrubs through: main image first, then `angles`.
+  const maxAngle = shoe.angles?.length ?? 0;
+
   const onPointerMove = (e: React.PointerEvent) => {
     const m = motion.current;
     const rect = stageRef.current?.getBoundingClientRect();
-    if (!rect) return;
+    if (!rect || m.has3d) return;
     if (m.dragStart !== null) {
       m.drag = e.clientX - m.dragStart;
       // Capture only once it is clearly a drag, so a plain tap on the shoe
@@ -116,13 +183,16 @@ export default function Hero({ shoes, headline, subline }: { shoes: HeroShoe[]; 
       return;
     }
     if (e.pointerType === "mouse") {
-      m.tx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width - 0.5) * 2));
+      const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      // Sweeping across the stage turns the pair through its angles.
+      m.angleTarget = px * maxAngle;
+      m.tx = (px - 0.5) * 2;
       m.ty = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height - 0.5) * 2));
     }
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || motion.current.has3d) return;
     const m = motion.current;
     m.dragStart = e.clientX - m.drag;
     m.dragged = false;
@@ -139,15 +209,17 @@ export default function Hero({ shoes, headline, subline }: { shoes: HeroShoe[]; 
     else if (m.drag >= SWIPE_THRESHOLD) { m.drag = 0; go(-1); }
   };
 
-  if (count === 0) return null;
-  const shoe = shoes[active];
-
   return (
     <section
       ref={sectionRef}
       className="relative overflow-hidden bg-[#f5f5f7]"
       onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => { setPaused(false); motion.current.tx = 0; motion.current.ty = 0; }}
+      onMouseLeave={() => {
+        setPaused(false);
+        motion.current.tx = 0;
+        motion.current.ty = 0;
+        motion.current.angleTarget = 0;
+      }}
     >
       {/* Tinted light that follows the active pair's colour */}
       <div
@@ -198,6 +270,16 @@ export default function Hero({ shoes, headline, subline }: { shoes: HeroShoe[]; 
           </div>
 
           <div ref={shoeRef} className="absolute inset-0 flex items-center justify-center [transform-style:preserve-3d] will-change-transform">
+            {/* 3D pairs: all mounted ones stay stacked here and cross-fade, so a
+                change is one smooth dissolve with no flat-photo flash. */}
+            {anyModel && (
+              <div className={`relative w-[88%] sm:w-[80%] aspect-[2.25/1] ${shoe.model ? "" : "hidden"}`}>
+                {shoes.map((s, i) => s.model && mounted.has(i) ? (
+                  <ModelPair key={s.id} shoe={s} active={i === active} onInteract={pauseSlideshow} />
+                ) : null)}
+              </div>
+            )}
+            {!shoe.model && (
             <div key={shoe.id} className={`w-[88%] sm:w-[80%] ${direction === 1 ? "shoe-enter-right" : "shoe-enter-left"}`}>
               <div className="animate-float-soft">
                 <Link
@@ -207,19 +289,40 @@ export default function Hero({ shoes, headline, subline }: { shoes: HeroShoe[]; 
                   aria-label={`View ${shoe.name}`}
                   className="block"
                 >
-                  <Image
-                    src={shoe.image}
-                    alt={shoe.name}
-                    width={shoe.width}
-                    height={shoe.height}
-                    priority={active === 0}
-                    draggable={false}
-                    sizes="(max-width: 640px) 88vw, 620px"
-                    className="w-full h-auto drop-shadow-[0_30px_35px_rgba(0,0,0,0.18)] pointer-events-none"
-                  />
+                  {/* One shadow for the whole turntable stack — the frames
+                      cross-fade underneath it instead of doubling it up. */}
+                  <span className="relative block drop-shadow-[0_30px_35px_rgba(0,0,0,0.18)]">
+                    <Image
+                      src={shoe.image}
+                      alt={shoe.name}
+                      width={shoe.width}
+                      height={shoe.height}
+                      preload={active === 0}
+                      draggable={false}
+                      sizes="(max-width: 640px) 88vw, 620px"
+                      data-frame=""
+                      className="w-full h-auto pointer-events-none transition-opacity duration-150"
+                    />
+                    {(shoe.angles ?? []).map((src) => (
+                      <Image
+                        key={src}
+                        src={src}
+                        alt=""
+                        aria-hidden="true"
+                        width={shoe.width}
+                        height={shoe.height}
+                        draggable={false}
+                        sizes="(max-width: 640px) 88vw, 620px"
+                        data-frame=""
+                        style={{ opacity: 0 }}
+                        className="absolute inset-0 w-full h-full pointer-events-none transition-opacity duration-150"
+                      />
+                    ))}
+                  </span>
                 </Link>
               </div>
             </div>
+            )}
           </div>
         </div>
 
@@ -266,9 +369,93 @@ export default function Hero({ shoes, headline, subline }: { shoes: HeroShoe[]; 
             </button>
           </div>
         </div>
-        <p className="mt-4 text-xs text-gray-400 hidden sm:block">Drag the pair or use ← → to explore</p>
-        <p className="mt-4 text-xs text-gray-400 sm:hidden">Swipe to explore</p>
+        <p className="mt-4 text-xs text-gray-400 hidden sm:block">
+          {shoe.model ? "Drag the pair to spin it 360° · use ← → to explore" : "Move to spin the pair · drag or use ← → to explore"}
+        </p>
+        <p className="mt-4 text-xs text-gray-400 sm:hidden">{shoe.model ? "Drag to spin · tap the arrows to explore" : "Swipe to explore"}</p>
       </div>
     </section>
   );
 }
+
+// A real 3D pair in the cross-fading stack. While its model downloads the
+// flat cut-out stands in as a poster; once loaded, switching pairs is a
+// single dissolve: the outgoing pair fades and settles back slightly while
+// the incoming one fades up from its side profile.
+function ModelPair({ shoe, active, onInteract }: { shoe: HeroShoe; active: boolean; onInteract: () => void }) {
+  const ref = useRef<HTMLElement & { cameraOrbit: string; jumpCameraToGoal?: () => void; resetTurntableRotation?: (t?: number) => void }>(null);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const onLoad = () => setLoaded(true);
+    // Only a visitor's drag (not auto-rotate) pauses the slideshow.
+    const onCamera = (e: Event) => {
+      if ((e as CustomEvent).detail?.source === "user-interaction") onInteract();
+    };
+    el.addEventListener("load", onLoad);
+    el.addEventListener("camera-change", onCamera);
+    return () => { el.removeEventListener("load", onLoad); el.removeEventListener("camera-change", onCamera); };
+  }, [onInteract]);
+
+  // Coming on stage: start from the side profile and turn slowly; going off
+  // stage: stop turning (saves the GPU while it is invisible).
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (active) {
+      el.cameraOrbit = START_ORBIT;
+      el.jumpCameraToGoal?.();
+      el.resetTurntableRotation?.(0);
+      if (!reduced) el.setAttribute("auto-rotate", "");
+    } else {
+      el.removeAttribute("auto-rotate");
+    }
+  }, [active]);
+
+  return (
+    <div
+      aria-hidden={!active}
+      className={`absolute inset-0 transition-[opacity,transform,visibility] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        active ? "opacity-100 scale-100 visible" : "opacity-0 scale-[0.97] invisible pointer-events-none"
+      }`}
+    >
+      <Image
+        src={shoe.image}
+        alt={active ? shoe.name : ""}
+        width={shoe.width}
+        height={shoe.height}
+        draggable={false}
+        sizes="(max-width: 640px) 88vw, 620px"
+        className={`absolute inset-0 m-auto w-full h-auto pointer-events-none drop-shadow-[0_30px_35px_rgba(0,0,0,0.18)] transition-opacity duration-500 ${loaded ? "opacity-0" : "opacity-100"}`}
+      />
+      <model-viewer
+        ref={ref}
+        src={shoe.model}
+        alt={`3D model of ${shoe.name}`}
+        camera-controls=""
+        disable-zoom=""
+        disable-pan=""
+        disable-tap=""
+        touch-action="pan-y"
+        interaction-prompt="none"
+        auto-rotate-delay={1200}
+        rotation-per-second="18deg"
+        camera-orbit={START_ORBIT}
+        min-camera-orbit="auto 50deg auto"
+        max-camera-orbit="auto 100deg auto"
+        field-of-view="22deg"
+        environment-image="neutral"
+        exposure="1.05"
+        shadow-intensity="1"
+        shadow-softness="0.9"
+        className={`absolute left-1/2 top-1/2 h-[190%] w-[118%] -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing transition-opacity duration-500 ${loaded ? "opacity-100" : "opacity-0"}`}
+        style={{ backgroundColor: "transparent" }}
+      />
+    </div>
+  );
+}
+
+const START_ORBIT = "0deg 78deg 82%";
