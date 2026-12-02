@@ -33,7 +33,11 @@ if rows.size:
     chroma = a.max(axis=2) - a.min(axis=2)
     candidate = bg | (floor_zone & (whiteness >= 205) & (chroma < 18))
     labels, _ = ndimage.label(candidate)
-    bg = np.isin(labels, np.unique(labels[bg])) & candidate
+    floored = np.isin(labels, np.unique(labels[bg])) & candidate
+    # A reflection is a thin strip. If the pass would take a big bite out of
+    # the shoe, it has run into a pale outline-free midsole: skip it.
+    if (floored & ~bg).sum() <= 0.04 * (~bg).sum():
+        bg = floored
 
 # Open the mask to snap off thin floor-shadow slivers, then keep only the
 # largest piece (the shoe) so stray specks around it disappear.

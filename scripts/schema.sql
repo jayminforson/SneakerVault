@@ -65,6 +65,26 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS items jsonb;
 CREATE INDEX IF NOT EXISTS orders_created_at_idx ON orders (created_at DESC);
 CREATE INDEX IF NOT EXISTS orders_payment_reference_idx ON orders (payment_reference);
 
+-- Discount codes validated at checkout. The discount itself is stored on the
+-- order so a later edit or expiry never changes what a customer already paid.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS promo_code text;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount_amount numeric(10,2) NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS promo_codes (
+  code text PRIMARY KEY,
+  percent_off integer NOT NULL,
+  active boolean NOT NULL DEFAULT true,
+  starts_at timestamptz,
+  expires_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Black Friday 2026: 10% off, live now through Cyber Monday. DO NOTHING on
+-- conflict so a manual disable (active = false) survives `npm run db:seed`.
+INSERT INTO promo_codes (code, percent_off, active, starts_at, expires_at)
+VALUES ('BLACKFRIDAY10', 10, true, '2026-11-27T00:00:00Z', '2026-12-01T00:00:00Z')
+ON CONFLICT (code) DO NOTHING;
+
 -- Failed admin logins per client IP. Three failures inside 24 hours block
 -- that IP from admin login for a day. Lives in Postgres rather than memory so
 -- the lockout survives serverless cold starts and redeploys.

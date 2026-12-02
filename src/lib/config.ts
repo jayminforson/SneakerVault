@@ -26,6 +26,8 @@ export const PAYMENT_METHODS: readonly PaymentMethod[] = [
 
 export interface Totals {
   subtotal: number;
+  /** Promo discount taken off the subtotal. 0 when no code applies. */
+  discount: number;
   deliveryFee: number;
   tax: number;
   totalAmount: number;
@@ -38,23 +40,40 @@ export interface PricedLine {
   quantity: number;
 }
 
+/** A validated promo code as the pricing helper consumes it. */
+export interface PromoDiscount {
+  code: string;
+  percentOff: number;
+}
+
 /** Upper bound on distinct lines in a single order, to keep abuse bounded. */
 export const MAX_ORDER_LINES = 20;
 
 // Single source of truth for pricing. The API recomputes these from the
 // catalogue price — client-supplied amounts are never trusted. Delivery is
-// charged once per order, regardless of how many lines it contains.
-export function computeTotalsForLines(lines: readonly PricedLine[]): Totals {
+// charged once per order, regardless of how many lines it contains. The promo
+// discount comes off the subtotal before delivery and tax, so a code never
+// eats into the flat delivery fee.
+export function computeTotalsForLines(
+  lines: readonly PricedLine[],
+  promo?: PromoDiscount | null
+): Totals {
   const subtotal = round(
     lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
   );
+  const discount =
+    promo && promo.percentOff > 0
+      ? round(Math.min(subtotal, (subtotal * promo.percentOff) / 100))
+      : 0;
+  const discountedSubtotal = round(subtotal - discount);
   const deliveryFee = DELIVERY_FEE;
-  const tax = round(subtotal * TAX_RATE);
+  const tax = round(discountedSubtotal * TAX_RATE);
   return {
     subtotal,
+    discount,
     deliveryFee,
     tax,
-    totalAmount: round(subtotal + deliveryFee + tax),
+    totalAmount: round(discountedSubtotal + deliveryFee + tax),
     currency: CURRENCY,
   };
 }

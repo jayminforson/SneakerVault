@@ -64,6 +64,8 @@ export interface Order {
   deliveryAddress: string;
   notes: string;
   subtotal: number;
+  /** Promo discount taken off the subtotal. 0 on orders without a code. */
+  discountAmount: number;
   deliveryFee: number;
   tax: number;
   totalAmount: number;
@@ -71,6 +73,7 @@ export interface Order {
   status: "PENDING" | "PAID" | "FULFILLED" | "CANCELLED";
   paymentReference?: string;
   paymentChannel?: string;
+  promoCode?: string;
   createdAt: string;
   date: string;
 }
@@ -129,6 +132,7 @@ interface OrderRow {
   delivery_address: string;
   notes: string;
   subtotal: number | string;
+  discount_amount: number | string | null;
   delivery_fee: number | string;
   tax: number | string;
   total_amount: number | string;
@@ -136,6 +140,7 @@ interface OrderRow {
   status: string;
   payment_reference: string | null;
   payment_channel: string | null;
+  promo_code: string | null;
   created_at: string | Date;
   date: string;
 }
@@ -176,6 +181,7 @@ function toOrder(row: OrderRow): Order {
     deliveryAddress: row.delivery_address,
     notes: row.notes,
     subtotal: Number(row.subtotal),
+    discountAmount: Number(row.discount_amount ?? 0),
     deliveryFee: Number(row.delivery_fee),
     tax: Number(row.tax),
     totalAmount: Number(row.total_amount),
@@ -183,6 +189,7 @@ function toOrder(row: OrderRow): Order {
     status: row.status as Order["status"],
     paymentReference: row.payment_reference ?? undefined,
     paymentChannel: row.payment_channel ?? undefined,
+    promoCode: row.promo_code ?? undefined,
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
     date: row.date,
   };
@@ -375,6 +382,30 @@ export async function updateOrderStatus(orderId: string, status: Order["status"]
 export async function getOrderByPaymentReference(reference: string): Promise<Order | undefined> {
   const rows = (await run(q.selectOrderByPaymentReference(reference))) as unknown as OrderRow[];
   return rows[0] ? toOrder(rows[0]) : undefined;
+}
+
+// ---------- Promo codes ----------
+
+export interface PromoCode {
+  code: string;
+  percentOff: number;
+  active: boolean;
+  startsAt?: string;
+  expiresAt?: string;
+}
+
+/** Looks a checkout code up (case-insensitive). undefined = unknown code. */
+export async function getPromoCode(code: string): Promise<PromoCode | undefined> {
+  const rows = await run(q.selectPromoCode(code));
+  const row = rows[0];
+  if (!row) return undefined;
+  return {
+    code: String(row.code),
+    percentOff: Number(row.percent_off),
+    active: Boolean(row.active),
+    startsAt: row.starts_at ? String(row.starts_at) : undefined,
+    expiresAt: row.expires_at ? String(row.expires_at) : undefined,
+  };
 }
 
 // ---------- Stock ----------
