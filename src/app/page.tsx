@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
 import SiteNav from "@/components/site-nav";
@@ -9,10 +10,22 @@ import type { ProductCardData } from "@/components/product-card";
 import { getSneakerPage, getSneakerById, type SneakerCard } from "@/lib/db";
 import { BRAND_LOGOS, DEAL_TILES, FEATURED_BRANDS, HERO_SHOES, SEASONAL_SALE } from "@/lib/promos";
 import { CURRENCY_SYMBOL, paymentMethodsSentence } from "@/lib/config";
+import { productPath, brandPath, organizationJsonLd, websiteJsonLd } from "@/lib/seo";
+import JsonLd from "@/components/json-ld";
 
 // Rebuilt at most every five minutes, so the landing page is served as static
 // HTML but still picks up new stock and price changes.
 export const revalidate = 300;
+
+// The home page title is the store's main search listing, so it says what
+// people search for: sneakers, the brands, and Ghana.
+export const metadata: Metadata = {
+  title: { absolute: "SneakerVault | Buy Sneakers in Ghana – Jordans, Nike, New Balance & More" },
+  description:
+    "Shop Jordans, Nike, New Balance, ASICS, adidas and more online in Ghana. " +
+    "Flat GH₵ 25 delivery anywhere in the country, dispatched within 24 hours, with secure card payment.",
+  alternates: { canonical: "/" },
+};
 
 const cleanName = (name: string) => name.replace(/^\s*\[\s*|\s*\]\s*$/g, "");
 // Hero pairs always render — the cutouts are local files — and pick up their
@@ -71,6 +84,8 @@ export default async function Home() {
 
   return (
     <div className="min-h-screen bg-white">
+      <JsonLd data={organizationJsonLd()} />
+      <JsonLd data={websiteJsonLd()} />
       <SiteNav />
 
       <Hero
@@ -161,7 +176,7 @@ export default async function Home() {
           ))}
           {newest[0] && (
             <Reveal delay={240} variant="up">
-              <Link href={`/sneaker?id=${encodeURIComponent(newest[0].id)}`} className="group relative block h-full min-h-56 overflow-hidden rounded-3xl bg-gray-100">
+              <Link href={productPath(newest[0].id)} className="group relative block h-full min-h-56 overflow-hidden rounded-3xl bg-gray-100">
                 <Image src={newest[0].heroImage} alt="" fill sizes="(max-width: 768px) 100vw, 33vw" className="object-cover transition-transform duration-700 group-hover:scale-110" />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
                 <div className="absolute bottom-0 p-7 text-white">
@@ -188,7 +203,7 @@ export default async function Home() {
             <div className="mt-10 grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
               {brands.map((b, i) => (
                 <Reveal key={b.brand} delay={i * 100} variant="zoom">
-                  <Link href={`/shop?brand=${encodeURIComponent(b.brand)}`} className="group relative block aspect-[3/4] overflow-hidden rounded-3xl bg-gray-900">
+                  <Link href={brandPath(b.brand)} className="group relative block aspect-[3/4] overflow-hidden rounded-3xl bg-gray-900">
                     <Image src={b.cover!.heroImage} alt="" fill sizes="(max-width: 1024px) 50vw, 25vw" className="object-cover opacity-90 transition-all duration-700 group-hover:scale-110 group-hover:opacity-100" />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
                     <div className="absolute inset-x-0 bottom-0 p-5 text-white">
@@ -214,7 +229,7 @@ export default async function Home() {
               {BRAND_LOGOS.map((entry) => (
                 <Link
                   key={entry.brand}
-                  href={`/shop?brand=${encodeURIComponent(entry.brand)}`}
+                  href={brandPath(entry.brand)}
                   tabIndex={dup > 0 ? -1 : undefined}
                   className="group flex h-16 w-40 items-center justify-center rounded-2xl border border-gray-100 bg-white transition-all hover:border-gray-300 hover:shadow-md"
                 >

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { CURRENCY_SYMBOL } from "@/lib/config";
+import { productPath } from "@/lib/seo";
 
 export interface ProductCardData {
   id: string;
@@ -42,7 +43,7 @@ export default function ProductCard({
 
   return (
     <div className="group card-hover">
-      <Link href={`/sneaker?id=${encodeURIComponent(s.id)}`} className="block">
+      <Link href={productPath(s.id)} className="block">
         <div className="aspect-square bg-gray-50 rounded-xl overflow-hidden mb-3 relative">
           <Image
             src={s.heroImage}

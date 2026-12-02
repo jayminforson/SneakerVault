@@ -5,7 +5,8 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: "/admin",
+      // Private or transactional pages with nothing for search results.
+      disallow: ["/admin", "/api/", "/cart", "/checkout"],
     },
     sitemap: "https://www.sneakervault.live/sitemap.xml",
   };
