@@ -14,6 +14,17 @@ const columns: { heading: string; links: { label: string; href: string }[] }[] =
     ],
   },
   {
+    // Crawlable links to the main brand pages from every page of the site.
+    heading: "Brands",
+    links: [
+      { label: "Air Jordan", href: "/brands/air-jordan" },
+      { label: "Nike", href: "/brands/nike" },
+      { label: "New Balance", href: "/brands/new-balance" },
+      { label: "ASICS", href: "/brands/asics" },
+      { label: "adidas", href: "/brands/adidas" },
+    ],
+  },
+  {
     heading: "Company",
     links: [
       { label: "About Us", href: "/about" },
@@ -41,7 +52,7 @@ export default function SiteFooter() {
   return (
     <footer className="border-t border-gray-100 bg-white">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-8">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-8">
           {columns.map((col) => (
             <div key={col.heading}>
               <h2 className="text-xs uppercase tracking-wider font-semibold text-gray-900 mb-3">{col.heading}</h2>

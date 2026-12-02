@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getSneakers } from "@/lib/db";
+import { productPath } from "@/lib/seo";
 
 // Ratings are read live so the page never shows a stale average.
 export const dynamic = "force-dynamic";
@@ -65,7 +66,7 @@ export default async function FeedbackPage() {
 
           <div className="mt-4 bg-white rounded-2xl border border-gray-100 divide-y divide-gray-100 shadow-sm">
             {rated.map((s) => (
-              <Link key={s.id} href={`/sneaker?id=${s.id}`} className="flex items-center justify-between gap-4 px-5 py-4 hover:bg-gray-50 transition-colors">
+              <Link key={s.id} href={productPath(s.id)} className="flex items-center justify-between gap-4 px-5 py-4 hover:bg-gray-50 transition-colors">
                 <span className="min-w-0">
                   <span className="block text-[11px] text-gray-400 uppercase tracking-wider font-medium">{s.brand}</span>
                   <span className="block text-sm font-medium truncate">{s.name}</span>
