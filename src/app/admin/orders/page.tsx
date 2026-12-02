@@ -32,6 +32,10 @@ interface Order {
   customerPhone: string;
   deliveryAddress: string;
   notes?: string;
+  subtotal?: number;
+  /** Promo discount taken off the subtotal; 0/absent on orders without a code. */
+  discountAmount?: number;
+  promoCode?: string;
   totalAmount: number;
   currency: string;
   status: "PENDING" | "PAID" | "FULFILLED" | "CANCELLED";
@@ -291,6 +295,11 @@ export default function AdminOrders() {
                               )}
                             </div>
                           ))}
+                          {order.discountAmount ? (
+                            <p className="text-green-600 font-medium">
+                              🏷️ {order.promoCode} · −{CURRENCY_SYMBOL} {order.discountAmount.toFixed(2)}
+                            </p>
+                          ) : null}
                           {order.paymentChannel && <p className="text-gray-500">💳 Paid via {order.paymentChannel}</p>}
                         </div>
                       </div>

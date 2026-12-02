@@ -60,6 +60,14 @@ function CheckoutContent() {
   const [city, setCity] = useState("");
   const [notes, setNotes] = useState("");
 
+  // Promo code. `appliedPromo` is only set after /api/promo/validate says the
+  // code is real — the server re-checks it when the order is created, so this
+  // is display, not authority.
+  const [promoInput, setPromoInput] = useState("");
+  const [appliedPromo, setAppliedPromo] = useState<{ code: string; percentOff: number } | null>(null);
+  const [promoMsg, setPromoMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [promoChecking, setPromoChecking] = useState(false);
+
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
@@ -182,8 +190,11 @@ function CheckoutContent() {
 
   // Display-only mirror of the server's pricing; the API recomputes these
   // from the catalogue price and never accepts client-supplied amounts.
-  const { subtotal: sub, deliveryFee: delivery, tax, totalAmount: total } =
-    computeTotalsForLines(lines.map((l) => ({ unitPrice: l.price, quantity: l.quantity })));
+  const { subtotal: sub, discount, deliveryFee: delivery, tax, totalAmount: total } =
+    computeTotalsForLines(
+      lines.map((l) => ({ unitPrice: l.price, quantity: l.quantity })),
+      appliedPromo
+    );
   const outOfStock = stockWarning !== "";
   const valid = name.trim() && email.trim() && phone.trim() && address.trim() && city.trim() && !outOfStock;
 
@@ -221,6 +232,7 @@ function CheckoutContent() {
             })),
             customerName: name, customerEmail: email, customerPhone: phone,
             deliveryAddress: `${address}, ${city}`, notes,
+            promoCode: appliedPromo?.code,
           }),
         });
         const o = await r1.json().catch(() => ({}));
@@ -275,6 +287,39 @@ function CheckoutContent() {
       setErr(e instanceof Error ? e.message : "Something went wrong");
       goToStep("error");
     }
+  };
+
+  const applyPromo = async () => {
+    const code = promoInput.trim();
+    if (!code || promoChecking) return;
+    setPromoChecking(true);
+    setPromoMsg(null);
+    try {
+      const res = await fetch("/api/promo/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.valid) {
+        setAppliedPromo({ code: data.code, percentOff: data.percentOff });
+        setPromoInput(data.code);
+        setPromoMsg({ ok: true, text: `${data.percentOff}% off applied` });
+      } else {
+        setAppliedPromo(null);
+        setPromoMsg({ ok: false, text: data.error || "That promo code isn't valid" });
+      }
+    } catch {
+      setPromoMsg({ ok: false, text: "Could not check that code. Try again." });
+    } finally {
+      setPromoChecking(false);
+    }
+  };
+
+  const removePromo = () => {
+    setAppliedPromo(null);
+    setPromoMsg(null);
+    setPromoInput("");
   };
 
   const backHref = id ? `/sneaker?id=${encodeURIComponent(id)}` : "/cart";
@@ -428,11 +473,57 @@ function CheckoutContent() {
               </div>
               <div className="border-t border-gray-100 pt-3 space-y-1.5 text-xs">
                 <div className="flex justify-between"><span className="text-gray-400">Subtotal</span><span className="tabular-nums">{CURRENCY_SYMBOL} {sub.toFixed(2)}</span></div>
+                {discount > 0 && appliedPromo && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-green-600 font-medium">Discount</span>
+                    <span className="tabular-nums font-medium text-green-600 whitespace-nowrap">−{CURRENCY_SYMBOL} {discount.toFixed(2)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between"><span className="text-gray-400">Delivery</span><span className="tabular-nums">{CURRENCY_SYMBOL} {delivery.toFixed(2)}</span></div>
                 {TAX_RATE > 0 && (
                   <div className="flex justify-between"><span className="text-gray-400">Tax ({Math.round(TAX_RATE * 100)}%)</span><span className="tabular-nums">{CURRENCY_SYMBOL} {tax.toFixed(2)}</span></div>
                 )}
                 <div className="flex justify-between font-bold text-sm pt-2 border-t border-gray-100"><span>Total</span><span className="tabular-nums">{CURRENCY_SYMBOL} {total.toFixed(2)}</span></div>
+              </div>
+
+              {/* Promo code */}
+              <div className="border-t border-gray-100 pt-3">
+                {appliedPromo ? (
+                  <div className="flex items-center justify-between rounded-xl border border-green-200 bg-green-50 px-3 py-2.5">
+                    <span className="text-xs font-bold text-green-700 tracking-wide">
+                      {appliedPromo.code} <span className="font-medium">· −{appliedPromo.percentOff}%</span>
+                    </span>
+                    <button
+                      onClick={removePromo}
+                      className="text-[11px] text-green-700/70 underline underline-offset-2 hover:text-green-900 transition-colors"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    <input
+                      value={promoInput}
+                      onChange={(e) => { setPromoInput(e.target.value); setPromoMsg(null); }}
+                      onKeyDown={(e) => { if (e.key === "Enter") applyPromo(); }}
+                      placeholder="Promo code"
+                      aria-label="Promo code"
+                      className="min-w-0 flex-1 border border-gray-200 rounded-xl px-3 py-2 text-xs uppercase tracking-wide focus:ring-2 focus:ring-black focus:border-transparent transition-shadow"
+                    />
+                    <button
+                      onClick={applyPromo}
+                      disabled={promoChecking || !promoInput.trim()}
+                      className="rounded-xl border border-gray-900 px-3.5 py-2 text-xs font-semibold text-gray-900 transition-colors hover:bg-gray-900 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      {promoChecking ? "…" : "Apply"}
+                    </button>
+                  </div>
+                )}
+                {promoMsg && (
+                  <p className={`mt-1.5 text-[11px] ${promoMsg.ok ? "text-green-600" : "text-red-500"}`}>
+                    {promoMsg.text}
+                  </p>
+                )}
               </div>
             </div>
           </div>

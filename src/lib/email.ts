@@ -39,6 +39,9 @@ export interface OrderEmailData {
   /** Always populated — legacy single-item orders are wrapped into one line. */
   items: EmailLine[];
   subtotal: number;
+  /** Promo discount taken off the subtotal; 0 when no code was used. */
+  discount: number;
+  promoCode?: string;
   deliveryFee: number;
   tax: number;
   totalAmount: number;
@@ -109,6 +112,7 @@ function generateCustomerReceiptHTML(order: OrderEmailData): string {
         <h3 style="font-size:13px;font-weight:600;color:#888;text-transform:uppercase;letter-spacing:0.5px;margin:0 0 12px;">Payment</h3>
         <table style="width:100%;font-size:13px;color:#444;border-collapse:collapse;">
           <tr><td style="padding:6px 0;">Subtotal</td><td style="padding:6px 0;text-align:right;">${CURRENCY_SYMBOL} ${order.subtotal.toFixed(2)}</td></tr>
+          ${order.discount > 0 ? `<tr><td style="padding:6px 0;color:#16a34a;">Discount${order.promoCode ? ` (${order.promoCode})` : ""}</td><td style="padding:6px 0;text-align:right;color:#16a34a;">−${CURRENCY_SYMBOL} ${order.discount.toFixed(2)}</td></tr>` : ""}
           <tr><td style="padding:6px 0;">Delivery</td><td style="padding:6px 0;text-align:right;">${CURRENCY_SYMBOL} ${order.deliveryFee.toFixed(2)}</td></tr>
           ${TAX_RATE > 0 ? `<tr><td style="padding:6px 0;">Tax (${Math.round(TAX_RATE * 100)}%)</td><td style="padding:6px 0;text-align:right;">${CURRENCY_SYMBOL} ${order.tax.toFixed(2)}</td></tr>` : ""}
           <tr style="border-top:1px solid #eee;"><td style="padding:8px 0;font-weight:700;font-size:15px;color:#111;">Total Paid</td><td style="padding:8px 0;text-align:right;font-weight:700;font-size:15px;color:#111;">${CURRENCY_SYMBOL} ${order.totalAmount.toFixed(2)}</td></tr>
@@ -154,7 +158,7 @@ ${order.items.map((line) => `- ${line.brand} ${line.name}
 
 PAYMENT
 Subtotal: ${CURRENCY_SYMBOL} ${order.subtotal.toFixed(2)}
-Delivery: ${CURRENCY_SYMBOL} ${order.deliveryFee.toFixed(2)}
+${order.discount > 0 ? `Discount${order.promoCode ? ` (${order.promoCode})` : ""}: -${CURRENCY_SYMBOL} ${order.discount.toFixed(2)}\n` : ""}Delivery: ${CURRENCY_SYMBOL} ${order.deliveryFee.toFixed(2)}
 ${TAX_RATE > 0 ? `Tax (${Math.round(TAX_RATE * 100)}%): ${CURRENCY_SYMBOL} ${order.tax.toFixed(2)}\n` : ""}Total Paid: ${CURRENCY_SYMBOL} ${order.totalAmount.toFixed(2)}
 
 Payment via ${order.paymentMethod} - ${order.paymentStatus}
@@ -354,6 +358,8 @@ export function orderToEmailData(order: Order, paymentMethod: string, heroImage 
     quantity: order.quantity,
     items,
     subtotal: order.subtotal,
+    discount: order.discountAmount ?? 0,
+    promoCode: order.promoCode,
     deliveryFee: order.deliveryFee,
     tax: order.tax,
     totalAmount: order.totalAmount,
