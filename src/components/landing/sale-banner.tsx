@@ -23,6 +23,7 @@ export default function SaleBanner({ sale }: { sale: SeasonalSale }) {
   // null until mounted: the server's clock would otherwise disagree with the
   // browser's and trip a hydration mismatch.
   const [now, setNow] = useState<number | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -30,6 +31,17 @@ export default function SaleBanner({ sale }: { sale: SeasonalSale }) {
     const t = setInterval(tick, 1000);
     return () => { clearTimeout(first); clearInterval(t); };
   }, []);
+
+  const copyCode = async () => {
+    if (!sale.promoCode) return;
+    try {
+      await navigator.clipboard.writeText(sale.promoCode.code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Clipboard blocked (http, permissions) — the code is visible anyway.
+    }
+  };
 
   if (now !== null && now >= end) return null;
   const live = now !== null && now >= start;
@@ -51,6 +63,23 @@ export default function SaleBanner({ sale }: { sale: SeasonalSale }) {
             </span>
             <h2 className="mt-4 text-4xl sm:text-6xl font-black tracking-tighter leading-[0.95]">{sale.headline}</h2>
             <p className="mt-4 max-w-lg text-sm sm:text-base text-white/60">{sale.subline}</p>
+            {sale.promoCode && (
+              <button
+                onClick={copyCode}
+                className="mt-5 group inline-flex items-center gap-2.5 rounded-2xl border border-dashed border-white/30 bg-white/5 px-4 py-3 text-left transition-colors hover:border-white/60 hover:bg-white/10"
+                aria-label={`Copy promo code ${sale.promoCode.code}`}
+              >
+                <span className="text-xs text-white/60">
+                  {copied ? "Copied!" : `Take ${sale.promoCode.percentOff}% off with code`}
+                </span>
+                <span className="font-black tracking-[0.2em] text-sm sm:text-base">
+                  {sale.promoCode.code}
+                </span>
+                <svg className="w-3.5 h-3.5 text-white/40 group-hover:text-white/70 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+                </svg>
+              </button>
+            )}
             <Link
               href={sale.cta.href}
               className="mt-7 inline-flex items-center gap-2 rounded-full bg-white px-7 py-3.5 text-sm font-bold text-black transition-transform hover:scale-[1.03] active:scale-[0.98]"

@@ -28,6 +28,8 @@ async function loadHeroShoes(): Promise<HeroShoe[]> {
     width: h.width,
     height: h.height,
     accent: h.accent,
+    angles: h.angles,
+    model: h.model,
   }));
 }
 

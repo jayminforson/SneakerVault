@@ -7,6 +7,7 @@ import {
 import {
   computeTotalsForLines, isValidQuantity, MAX_QUANTITY, MAX_ORDER_LINES,
 } from "@/lib/config";
+import { validatePromoCode, type PromoValidation } from "@/lib/promo";
 import { requireAdmin } from "@/lib/auth";
 
 interface RawLine {
@@ -32,7 +33,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const {
       customerName, customerEmail, customerPhone, deliveryAddress, notes,
-      existingOrderId, sneakerId, color, size, quantity,
+      existingOrderId, sneakerId, color, size, quantity, promoCode,
     } = body;
 
     if (!customerName || !customerEmail || !customerPhone || !deliveryAddress) {
@@ -102,7 +103,27 @@ export async function POST(request: NextRequest) {
     }
 
     const first = lines[0];
-    const signature = linesSignature(lines);
+
+    // Re-validate the promo here — /api/promo/validate is preview-only, and
+    // this is the check the charged amount is actually derived from.
+    let promo: PromoValidation = { valid: false };
+    if (typeof promoCode === "string" && promoCode.trim()) {
+      promo = await validatePromoCode(promoCode);
+      if (!promo.valid) {
+        return NextResponse.json(
+          { error: promo.error || "That promo code isn't valid" },
+          { status: 400 }
+        );
+      }
+    }
+    const promoDiscount =
+      promo.valid && promo.code != null && promo.percentOff != null
+        ? { code: promo.code, percentOff: promo.percentOff }
+        : null;
+    // The signature covers the code too, so applying one to a pending order
+    // from an earlier attempt creates a fresh row instead of silently reusing
+    // the undiscounted one.
+    const signature = `${linesSignature(lines)}|${promoDiscount?.code ?? ""}`;
 
     // Reuse a still-pending order from an earlier attempt instead of
     // inserting a duplicate row every time the customer retries payment.
@@ -117,7 +138,7 @@ export async function POST(request: NextRequest) {
       if (
         existing &&
         existing.status === "PENDING" &&
-        linesSignature(existingLines) === signature
+        `${linesSignature(existingLines)}|${existing.promoCode ?? ""}` === signature
       ) {
         return NextResponse.json({
           success: true,
@@ -131,7 +152,7 @@ export async function POST(request: NextRequest) {
 
     const orderId = `SV-${Date.now()}-${uuidv4().substring(0, 6).toUpperCase()}`;
     const now = new Date();
-    const totals = computeTotalsForLines(lines);
+    const totals = computeTotalsForLines(lines, promoDiscount);
 
     const order: Order = {
       orderId,
@@ -150,6 +171,10 @@ export async function POST(request: NextRequest) {
       deliveryAddress,
       notes: notes || "",
       ...totals,
+      // Stored alongside the totals so a later code edit or expiry never
+      // rewrites what this customer was charged.
+      discountAmount: totals.discount,
+      promoCode: promoDiscount?.code,
       status: "PENDING",
       createdAt: now.toISOString(),
       date: now.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }),
@@ -161,6 +186,7 @@ export async function POST(request: NextRequest) {
       email: customerEmail,
       items: lines.map((l) => `${l.brand} ${l.name} (${l.size}) x${l.quantity}`),
       amount: `${totals.currency} ${totals.totalAmount}`,
+      ...(promoDiscount ? { promo: `${promoDiscount.code} (-${promoDiscount.percentOff}%)` } : {}),
     });
 
     return NextResponse.json({
@@ -168,7 +194,7 @@ export async function POST(request: NextRequest) {
       orderId,
       status: "PENDING",
       date: order.date,
-      totals,
+      totals: { ...totals, promoCode: promoDiscount?.code },
     });
   } catch (error) {
     console.error("Order creation error:", error);
@@ -227,6 +253,8 @@ export async function PATCH(request: NextRequest) {
 function pickTotals(order: Order) {
   return {
     subtotal: order.subtotal,
+    discount: order.discountAmount ?? 0,
+    promoCode: order.promoCode,
     deliveryFee: order.deliveryFee,
     tax: order.tax,
     totalAmount: order.totalAmount,
