@@ -6,6 +6,7 @@ import { CURRENCY_SYMBOL, TAX_RATE, computeTotalsForLines } from "@/lib/config";
 import { displaySize } from "@/lib/size-conversion";
 import SiteNav from "@/components/site-nav";
 import { useCart, cartLineKey, CartItem } from "@/components/cart-context";
+import { productPath } from "@/lib/seo";
 
 function LineRow({ item }: { item: CartItem }) {
   const { setQuantity, remove } = useCart();
@@ -15,7 +16,7 @@ function LineRow({ item }: { item: CartItem }) {
   return (
     <div className="flex gap-4 py-4 border-b border-gray-100 last:border-b-0">
       <Link
-        href={`/sneaker?id=${encodeURIComponent(item.sneakerId)}`}
+        href={productPath(item.sneakerId)}
         className="w-20 h-20 shrink-0 rounded-xl bg-gray-50 overflow-hidden relative"
       >
         <Image src={item.image} alt={item.name} fill sizes="80px" className="object-cover" />
@@ -26,7 +27,7 @@ function LineRow({ item }: { item: CartItem }) {
           <div className="min-w-0">
             <p className="text-[11px] text-gray-400 uppercase tracking-wider font-medium">{item.brand}</p>
             <Link
-              href={`/sneaker?id=${encodeURIComponent(item.sneakerId)}`}
+              href={productPath(item.sneakerId)}
               className="text-sm font-medium truncate hover:underline block"
             >
               {item.name}
