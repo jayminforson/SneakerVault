@@ -4,7 +4,14 @@ import bpy, sys, json, numpy as np
 argv = sys.argv[sys.argv.index("--") + 1:]
 work, out_glb, metal_scale, rough_min = argv[0], argv[1], float(argv[2]), float(argv[3])
 res = int(argv[4]) if len(argv) > 4 else 2048
-lace_hex = argv[5] if len(argv) > 5 else ""     # optional fixed lace colour, e.g. f2f2ee
+lace_hex = argv[5] if len(argv) > 5 and argv[5] != "-" else ""     # optional fixed lace colour, e.g. f2f2ee
+# Web delivery: the relief map is fine detail, so it ships at half size;
+# textures go out as WebP, which is much smaller than JPEG at the same look.
+import os as _os
+NORMAL_RES = int(_os.environ.get("NORMAL_RES", "1024"))
+MR_RES = int(_os.environ.get("MR_RES", "512"))
+IMG_FORMAT = _os.environ.get("IMG_FORMAT", "WEBP")
+IMG_QUALITY = int(_os.environ.get("IMG_QUALITY", "80"))
 bpy.ops.wm.open_mainfile(filepath=f"{work}/prep.blend")
 o = bpy.data.objects["shoe"]; mat = o.material_slots[0].material; nt = mat.node_tree
 
@@ -111,10 +118,10 @@ for n in list(nt.nodes):
         if any(t.name == 'Base Color' for t in targets):
             n.image = final; n.image.colorspace_settings.name = 'sRGB'
         elif any(t.node.type == 'SEPARATE_COLOR' for t in targets):
-            img = n.image; img.scale(1024, 1024); a = px(img)
+            img = n.image; img.scale(MR_RES, MR_RES); a = px(img)
             a[..., 1] = np.maximum(a[..., 1], rough_min)   # roughness (G)
             a[..., 2] *= metal_scale                        # metallic (B)
-            new = bpy.data.images.new("mr", 1024, 1024, alpha=False); new.colorspace_settings.name = 'Non-Color'
+            new = bpy.data.images.new("mr", MR_RES, MR_RES, alpha=False); new.colorspace_settings.name = 'Non-Color'
             new.pixels.foreach_set(a.ravel()); n.image = new
         else:
             for l in list(n.outputs[0].links): nt.links.remove(l)
@@ -122,6 +129,7 @@ for n in list(nt.nodes):
 nm = nt.nodes.new("ShaderNodeNormalMap"); nm.space = 'TANGENT'; nm.inputs["Strength"].default_value = 1.0
 ntex = nt.nodes.new("ShaderNodeTexImage"); ntex.image = nimg
 nt.links.new(ntex.outputs["Color"], nm.inputs["Color"]); nt.links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
+if nimg.size[0] != NORMAL_RES: nimg.scale(NORMAL_RES, NORMAL_RES)
 for key in ("Transmission Weight", "Coat Weight"):
     if key in bsdf.inputs: bsdf.inputs[key].default_value = 0.0
 if "Specular IOR Level" in bsdf.inputs: bsdf.inputs["Specular IOR Level"].default_value = 0.35
@@ -134,5 +142,7 @@ for ob in list(bpy.data.objects):
     if ob.name != "shoe": bpy.data.objects.remove(ob)
 bpy.ops.export_scene.gltf(filepath=out_glb, export_format='GLB', use_selection=False,
     export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=6,
-    export_image_format='JPEG', export_image_quality=88, export_cameras=False, export_lights=False)
+    export_image_format=IMG_FORMAT, export_image_quality=IMG_QUALITY,
+    export_draco_position_quantization=12, export_draco_normal_quantization=8, export_draco_texcoord_quantization=12,
+    export_cameras=False, export_lights=False)
 print("EXPORTED", out_glb)
