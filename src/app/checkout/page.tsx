@@ -8,6 +8,7 @@ import { computeTotalsForLines, isValidQuantity, CURRENCY_SYMBOL, TAX_RATE, PAYM
 import { displaySize } from "@/lib/size-conversion";
 import SiteNav from "@/components/site-nav";
 import { useCart } from "@/components/cart-context";
+import { productPath } from "@/lib/seo";
 
 interface Sneaker {
   id: string; name: string; brand: string; price: number; heroImage: string;
@@ -322,7 +323,7 @@ function CheckoutContent() {
     setPromoInput("");
   };
 
-  const backHref = id ? `/sneaker?id=${encodeURIComponent(id)}` : "/cart";
+  const backHref = id ? productPath(id) : "/cart";
 
   const inputCls = "w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-black focus:border-transparent transition-shadow";
 

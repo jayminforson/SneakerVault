@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CURRENCY_SYMBOL } from "@/lib/config";
+import { productPath } from "@/lib/seo";
 
 export interface HeroShoe {
   id: string;
@@ -283,7 +284,7 @@ export default function Hero({ shoes, headline, subline }: { shoes: HeroShoe[]; 
             <div key={shoe.id} className={`w-[88%] sm:w-[80%] ${direction === 1 ? "shoe-enter-right" : "shoe-enter-left"}`}>
               <div className="animate-float-soft">
                 <Link
-                  href={`/sneaker?id=${encodeURIComponent(shoe.id)}`}
+                  href={productPath(shoe.id)}
                   draggable={false}
                   onClick={(e) => { if (motion.current.dragged) e.preventDefault(); }}
                   aria-label={`View ${shoe.name}`}
@@ -336,7 +337,7 @@ export default function Hero({ shoes, headline, subline }: { shoes: HeroShoe[]; 
             {shoe.price !== null && (
               <span className="text-sm font-semibold text-gray-900 tabular-nums whitespace-nowrap">{CURRENCY_SYMBOL} {shoe.price.toFixed(0)}</span>
             )}
-            <Link href={`/sneaker?id=${encodeURIComponent(shoe.id)}`} className="shrink-0 rounded-full bg-black px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-gray-800">
+            <Link href={productPath(shoe.id)} className="shrink-0 rounded-full bg-black px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-gray-800">
               View
             </Link>
           </div>
