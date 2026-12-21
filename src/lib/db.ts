@@ -466,3 +466,49 @@ export async function clearLoginAttempts(clientKey: string): Promise<void> {
     console.error("Could not clear admin login attempts:", error);
   }
 }
+
+// ---------- Customer feedback ----------
+
+export interface Feedback {
+  id: number;
+  name: string;
+  email: string;
+  orderRef: string | null;
+  rating: number;
+  message: string;
+  published: boolean;
+  createdAt: string;
+}
+
+/** What the public page shows: no email or order reference. */
+export type PublicFeedback = Pick<Feedback, "id" | "name" | "rating" | "message" | "createdAt">;
+
+const toIso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
+
+export async function addFeedback(f: { name: string; email: string; orderRef: string | null; rating: number; message: string }): Promise<{ id: number; createdAt: string }> {
+  const rows = await run(q.insertFeedback(f));
+  return { id: Number(rows[0].id), createdAt: toIso(rows[0].created_at) };
+}
+
+export async function getPublishedFeedback(): Promise<PublicFeedback[]> {
+  const rows = await run(q.selectPublishedFeedback);
+  return rows.map((r) => ({
+    id: Number(r.id), name: String(r.name), rating: Number(r.rating), message: String(r.message), createdAt: toIso(r.created_at),
+  }));
+}
+
+export async function getAllFeedback(): Promise<Feedback[]> {
+  const rows = await run(q.selectAllFeedback);
+  return rows.map((r) => ({
+    id: Number(r.id), name: String(r.name), email: String(r.email), orderRef: r.order_ref == null ? null : String(r.order_ref),
+    rating: Number(r.rating), message: String(r.message), published: Boolean(r.published), createdAt: toIso(r.created_at),
+  }));
+}
+
+export async function publishFeedback(id: number, published: boolean): Promise<void> {
+  await run(q.setFeedbackPublished(id, published));
+}
+
+export async function removeFeedback(id: number): Promise<void> {
+  await run(q.deleteFeedback(id));
+}

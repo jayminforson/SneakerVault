@@ -337,3 +337,33 @@ export function deleteLoginAttempt(clientKey: string): Query {
     params: [clientKey],
   };
 }
+
+// ---------- Customer feedback ----------
+
+export function insertFeedback(f: { name: string; email: string; orderRef: string | null; rating: number; message: string }): Query {
+  return {
+    text: `INSERT INTO customer_feedback (name, email, order_ref, rating, message)
+           VALUES ($1, $2, $3, $4, $5) RETURNING id, created_at`,
+    params: [f.name, f.email, f.orderRef, f.rating, f.message],
+  };
+}
+
+export const selectPublishedFeedback: Query = {
+  text: `SELECT id, name, rating, message, created_at FROM customer_feedback
+         WHERE published ORDER BY created_at DESC LIMIT 100`,
+  params: [],
+};
+
+export const selectAllFeedback: Query = {
+  text: `SELECT id, name, email, order_ref, rating, message, published, created_at
+         FROM customer_feedback ORDER BY created_at DESC LIMIT 500`,
+  params: [],
+};
+
+export function setFeedbackPublished(id: number, published: boolean): Query {
+  return { text: `UPDATE customer_feedback SET published = $1 WHERE id = $2`, params: [published, id] };
+}
+
+export function deleteFeedback(id: number): Query {
+  return { text: `DELETE FROM customer_feedback WHERE id = $1`, params: [id] };
+}

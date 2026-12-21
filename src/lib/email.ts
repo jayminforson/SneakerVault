@@ -389,3 +389,45 @@ export async function notifyOrderPaid(
     ownerNotified: owner.status === "fulfilled" && owner.value,
   };
 }
+
+// ---------- Customer feedback ----------
+
+const escapeHtml = (s: string) =>
+  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+/** Tells the owner a customer left feedback, with a link to approve it. */
+export async function sendFeedbackNotification(f: {
+  name: string; email: string; orderRef: string | null; rating: number; message: string;
+}): Promise<boolean> {
+  const resend = getResend();
+  if (!OWNER_EMAIL || !resend) {
+    console.error("OWNER_EMAIL or RESEND_API_KEY not configured, skipping feedback notification");
+    return false;
+  }
+  const stars = "★".repeat(f.rating) + "☆".repeat(5 - f.rating);
+  try {
+    await resend.emails.send({
+      from: FROM_EMAIL,
+      to: OWNER_EMAIL,
+      replyTo: f.email,
+      subject: `New customer feedback: ${stars} from ${f.name}`,
+      text:
+        `${f.name} <${f.email}> left feedback on SneakerVault.\n\n` +
+        `Rating: ${stars} (${f.rating}/5)\n` +
+        (f.orderRef ? `Order: ${f.orderRef}\n` : "") +
+        `\n${f.message}\n\n` +
+        `Approve it to show it on the Customer Feedback page: https://www.sneakervault.live/admin/feedback\n` +
+        `Reply to this email to answer ${f.name} directly.`,
+      html:
+        `<p><strong>${escapeHtml(f.name)}</strong> &lt;${escapeHtml(f.email)}&gt; left feedback on SneakerVault.</p>` +
+        `<p style="font-size:18px;color:#f59e0b;margin:0">${stars}</p>` +
+        (f.orderRef ? `<p>Order: ${escapeHtml(f.orderRef)}</p>` : "") +
+        `<blockquote style="border-left:3px solid #e5e7eb;margin:12px 0;padding:4px 12px;white-space:pre-line">${escapeHtml(f.message)}</blockquote>` +
+        `<p><a href="https://www.sneakervault.live/admin/feedback">Approve it in Admin → Feedback</a> to show it on the Customer Feedback page. Reply to this email to answer ${escapeHtml(f.name)} directly.</p>`,
+    });
+    return true;
+  } catch (error) {
+    console.error("Failed to send feedback notification:", error);
+    return false;
+  }
+}
