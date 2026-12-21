@@ -65,6 +65,9 @@ export default function AdminDashboard() {
           <Link href="/admin/orders" className="py-3 text-sm text-gray-500 hover:text-gray-900 border-b-2 border-transparent transition-colors">
             Orders
           </Link>
+          <Link href="/admin/feedback" className="py-3 text-sm text-gray-500 hover:text-gray-900 border-b-2 border-transparent transition-colors">
+            Feedback
+          </Link>
         </div>
       </div>
 

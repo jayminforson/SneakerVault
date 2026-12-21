@@ -94,3 +94,18 @@ CREATE TABLE IF NOT EXISTS admin_login_attempts (
   last_failed_at timestamptz NOT NULL DEFAULT now(),
   locked_until timestamptz
 );
+
+-- Feedback customers leave on /feedback. Nothing is shown publicly until the
+-- owner approves it in Admin → Feedback (published = true).
+CREATE TABLE IF NOT EXISTS customer_feedback (
+  id bigserial PRIMARY KEY,
+  name text NOT NULL,
+  email text NOT NULL,
+  order_ref text,
+  rating integer NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  message text NOT NULL,
+  published boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS customer_feedback_published_idx ON customer_feedback (published, created_at DESC);

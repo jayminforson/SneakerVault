@@ -161,6 +161,9 @@ export default function AdminOrders() {
           <span className="py-3 text-sm font-semibold text-gray-900 border-b-2 border-black">
             Orders
           </span>
+          <Link href="/admin/feedback" className="py-3 text-sm text-gray-500 hover:text-gray-900 border-b-2 border-transparent transition-colors">
+            Feedback
+          </Link>
         </div>
       </div>
 
